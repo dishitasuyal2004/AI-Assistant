@@ -1,0 +1,11 @@
+# Secrets — never commit
+.env
+
+# Data: uploads and vector DB
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

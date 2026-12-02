@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Research Assistant</title>
+<style>
+  :root{
+    --bg:#0f1117; --panel:#181b25; --panel2:#1f2330; --border:#2a2f3e;
+    --text:#e8eaf0; --muted:#8b92a5; --accent:#6c8cff; --accent2:#4f6ee0;
+    --ok:#3ecf8e; --err:#ff6b6b; --radius:12px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:.6rem;padding:.8rem 1.2rem;border-bottom:1px solid var(--border);background:var(--panel)}
+  header h1{font-size:1.05rem;font-weight:600}
+  header .dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+
+  .layout{display:flex;flex:1;min-height:0}
+
+  /* ---------- Sidebar: upload & library ---------- */
+  aside{width:320px;min-width:260px;border-right:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;padding:1rem;gap:1rem;overflow-y:auto}
+  #dropzone{border:2px dashed var(--border);border-radius:var(--radius);padding:1.6rem 1rem;text-align:center;cursor:pointer;transition:.15s;color:var(--muted)}
+  #dropzone.dragover{border-color:var(--accent);background:rgba(108,140,255,.08);color:var(--text)}
+  #dropzone b{color:var(--text)}
+  #dropzone small{display:block;margin-top:.35rem;font-size:.72rem}
+  .sec-title{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:.4rem}
+  #doclist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:.35rem}
+  .doc-item{display:flex;justify-content:space-between;align-items:center;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:.45rem .65rem;font-size:.82rem}
+  .doc-item .left{display:flex;align-items:center;gap:.4rem;min-width:0}
+  .doc-item input[type=checkbox]{accent-color:var(--accent);flex-shrink:0}
+  .doc-item .actions{display:flex;gap:.25rem;flex-shrink:0}
+  .doc-item .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+  .doc-item button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.9rem}
+  .doc-item button:hover{color:var(--accent)}
+  .doc-item button.del:hover{color:var(--err)}
+
+  /* modal for summary / comparison */
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:100}
+  #modal.open{display:flex}
+  #modalCard{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);width:min(860px,92vw);max-height:85vh;display:flex;flex-direction:column}
+  #modalHead{display:flex;justify-content:space-between;align-items:center;padding:.8rem 1.1rem;border-bottom:1px solid var(--border)}
+  #modalHead h3{font-size:.95rem;font-weight:600}
+  #modalClose{background:none;border:none;color:var(--muted);font-size:1.2rem;cursor:pointer}
+  #modalBody{overflow-y:auto;padding:1.1rem 1.3rem;font-size:.88rem;line-height:1.6}
+  #modalBody h2{font-size:1rem;margin:.8rem 0 .3rem;color:var(--accent)}
+  #modalBody table{border-collapse:collapse;width:100%;margin:.5rem 0}
+  #modalBody th,#modalBody td{border:1px solid var(--border);padding:.45rem .6rem;text-align:left;font-size:.82rem;vertical-align:top}
+  #modalBody th{background:var(--panel2)}
+  .empty-note{color:var(--muted);font-size:.8rem;text-align:center;padding:1rem 0}
+
+  /* ---------- Main: chat ---------- */
+  main{flex:1;display:flex;flex-direction:column;min-width:0}
+  #messages{flex:1;overflow-y:auto;padding:1.4rem;display:flex;flex-direction:column;gap:1rem}
+  .msg{max-width:78%;padding:.75rem 1rem;border-radius:var(--radius);line-height:1.55;font-size:.92rem;white-space:pre-wrap;word-wrap:break-word}
+  .msg.user{align-self:flex-end;background:var(--accent2);color:#fff;border-bottom-right-radius:4px}
+  .msg.bot{align-self:flex-start;background:var(--panel2);border:1px solid var(--border);border-bottom-left-radius:4px}
+  .msg.sources{align-self:flex-start;font-size:.72rem;color:var(--muted);background:transparent;border:none;padding:0 0 0 .4rem;max-width:90%}
+  .msg.sources span{display:inline-block;background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:.15rem .45rem;margin:.15rem .25rem .15rem 0}
+  .msg.error{align-self:center;background:rgba(255,107,107,.12);color:var(--err);border:1px solid rgba(255,107,107,.3)}
+  .typing{display:inline-block;width:8px;height:16px;background:var(--accent);animation:pulse 1s infinite;border-radius:2px}
+  @keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+
+  form#chatbar{display:flex;gap:.6rem;padding:1rem;border-top:1px solid var(--border);background:var(--panel)}
+  #q{flex:1;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:.7rem 1rem;color:var(--text);font-size:.92rem;outline:none}
+  #q:focus{border-color:var(--accent)}
+  #sendbtn{background:var(--accent);border:none;color:#fff;border-radius:10px;padding:.7rem 1.3rem;font-size:.92rem;cursor:pointer}
+  #sendbtn:disabled{opacity:.5;cursor:not-allowed}
+  #sendbtn:hover:not(:disabled){background:var(--accent2)}
+
+  /* toast */
+  #toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%) translateY(80px);background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:.6rem 1.1rem;font-size:.85rem;transition:.25s;opacity:0;z-index:50}
+  #toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+</style>
+</head>
+<body>
+<header><span class="dot"></span><h1>🔬 AI Research Assistant</h1></header>
+
+<div class="layout">
+  <aside>
+    <div>
+      <div class="sec-title">Documents (max 50 per batch)</div>
+      <div id="dropzone">
+        <b>Drop files here</b> or click to browse<br>
+        <small>PDF · DOCX · TXT · MD — up to 50 MB each</small>
+      </div>
+      <input type="file" id="fileinput" multiple accept=".pdf,.docx,.txt,.md" hidden>
+    </div>
+    <div style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="sec-title" style="display:flex;justify-content:space-between;align-items:center">
+        <span>Library</span>
+        <button id="compareBtn" style="background:var(--panel2);border:1px solid var(--border);color:var(--accent);border-radius:6px;font-size:.7rem;padding:.2rem .5rem;cursor:pointer">🔀 Compare</button>
+      </div>
+      <div id="doclist"><div class="empty-note">No documents yet.<br>Upload to get started.</div></div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="messages">
+      <div class="msg bot">👋 Hello! Upload your research documents on the left, then ask me anything about them. I'll cite the exact sources.</div>
+    </div>
+    <form id="chatbar">
+      <input id="q" placeholder="Ask a question about your documents…" autocomplete="off">
+      <button id="sendbtn" type="submit">Ask ➤</button>
+    </form>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<!-- summary / comparison modal -->
+<div id="modal">
+  <div id="modalCard">
+    <div id="modalHead"><h3 id="modalTitle">Summary</h3><button id="modalClose">✕</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const dropzone=$('#dropzone'), fileinput=$('#fileinput'), doclist=$('#doclist'),
+      messages=$('#messages'), chatbar=$('#chatbar'), q=$('#q'), sendbtn=$('#sendbtn');
+let history=[], busy=false;
+
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600);}
+
+/* ---------------- Upload ---------------- */
+dropzone.onclick = () => fileinput.click();
+dropzone.ondragover = e => {e.preventDefault();dropzone.classList.add('dragover');};
+dropzone.ondragleave = () => dropzone.classList.remove('dragover');
+dropzone.ondrop = e => {e.preventDefault();dropzone.classList.remove('dragover');handleFiles(e.dataTransfer.files);};
+fileinput.onchange = () => handleFiles(fileinput.files);
+
+async function handleFiles(fileList){
+  const files=[...fileList];
+  if(!files.length) return;
+  if(files.length>50) {toast('Max 50 files per upload');return;}
+  toast(`⏳ Uploading & indexing ${files.length} file(s)…`);
+  const fd=new FormData();
+  files.forEach(f=>fd.append('files',f));
+  try{
+    const res=await fetch('/upload',{method:'POST',body:fd});
+    const data=await res.json();
+    const failed=data.results.filter(r=>r.status!=='indexed');
+    toast(`✅ Indexed ${data.uploaded} document(s)`+(failed.length?` — ${failed.length} failed`:''));
+    if(failed.length) console.warn('Failed:',failed);
+    refreshDocs();
+  }catch(err){toast('❌ Upload failed: '+err.message);}
+  fileinput.value='';
+}
+
+/* ---------------- Library ---------------- */
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function openModal(title, markdownish){
+  $('#modalTitle').textContent=title;
+  const body=$('#modalBody');
+  body.innerHTML=simpleMd(markdownish);
+  $('#modal').classList.add('open');
+}
+$('#modalClose').onclick=()=>$('#modal').classList.remove('open');
+$('#modal').onclick=e=>{if(e.target.id==='modal')$('#modal').classList.remove('open');};
+
+/* minimal markdown: headers, tables, bold, lists */
+function simpleMd(md){
+  let h=esc(md);
+  h=h.replace(/^## (.*)$/gm,'<h2>$1</h2>').replace(/^### (.*)$/gm,'<h2>$1</h2>');
+  h=h.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+  h=h.replace(/^\s*[-*] (.*)$/gm,'<li>$1</li>').replace(/(<li>[\s\S]*?<\/li>)/g,'<ul>$1</ul>').replace(/<\/ul>\s*<ul>/g,'');
+  h=h.replace(/^-{3,}$/gm,'');
+  // tables
+  h=h.replace(/((^\|.*\|\n?)+)/gm,m=>{
+    const rows=m.trim().split('\n').filter(r=>!/^\|[\s\-|:]+\|$/.test(r));
+    if(rows.length<1)return m;
+    const cells=r=>r.split('|').slice(1,-1).map(c=>c.trim());
+    const head=cells(rows[0]);
+    const body=rows.slice(1).map(cells);
+    return '<table><tr>'+head.map(c=>'<th>'+c+'</th>').join('')+'</tr>'
+          +body.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>';
+  });
+  return h.replace(/\n{2,}/g,'<br><br>').replace(/\n/g,'<br>');
+}
+
+async function fetchSummary(docId,filename){
+  openModal('📝 '+filename,'<span class="typing"></span>');
+  try{
+    const res=await fetch(`/summary/${docId}`);
+    const data=await res.json();
+    if(data.detail)throw new Error(data.detail);
+    openModal('📝 '+filename,data.summary);
+  }catch(e){openModal('📝 '+filename,'❌ '+e.message);}
+}
+
+/* Compare mode */
+let compareMode=false;
+$('#compareBtn').onclick=()=>{
+  compareMode=!compareMode;
+  $('#compareBtn').style.borderColor=compareMode?'var(--accent)':'var(--border)';
+  toast(compareMode?'☑️ Select 2+ papers, then hit “🔀 Compare” again':'Compare mode off');
+};
+document.addEventListener('click',async e=>{
+  if(e.target.id!=='compareGo')return;
+  const picks=[...document.querySelectorAll('.pick:checked')]
+    .map(cb=>({doc_id:cb.dataset.id,filename:cb.dataset.name}));
+  if(picks.length<2){toast('Select at least 2 papers');return;}
+  openModal('🔀 Comparison', '<span class="typing"></span>');
+  try{
+    const res=await fetch('/compare',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({papers:picks})});
+    const data=await res.json();
+    if(data.detail)throw new Error(data.detail);
+    openModal('🔀 Comparison', data.comparison);
+  }catch(err){openModal('🔀 Comparison','❌ '+err.message);}
+});
+
+function rebuildDocList(docs){
+  doclist.innerHTML='';
+  if(!docs.length){doclist.innerHTML='<div class="empty-note">No documents yet.<br>Upload to get started.</div>';return;}
+  docs.forEach(d=>{
+    const row=document.createElement('div');row.className='doc-item';
+    row.innerHTML=
+      `<span class="left"><input type="checkbox" class="pick" data-id="${d.doc_id}" data-name="${esc(d.filename)}">`+
+      `<span class="name" title="${esc(d.filename)}">📄 ${esc(d.filename)}</span></span>`+
+      `<span class="actions"><button title="Summarize">📝</button><button class="del" title="Delete">🗑</button></span>`;
+    row.querySelector('[title=Summarize]').onclick=()=>fetchSummary(d.doc_id,d.filename);
+    row.querySelector('button.del').onclick=async()=>{
+      await fetch(`/documents/${d.doc_id}`,{method:'DELETE'});refreshDocs();
+    };
+    doclist.appendChild(row);
+  });
+  // append "go compare" control when in compare mode
+  if(compareMode&&docs.length>=2){
+    const bar=document.createElement('button');
+    bar.id='compareGo';bar.textContent='🔀 Compare selected';
+    bar.style.cssText='margin-top:.5rem;background:var(--accent);border:none;color:#fff;border-radius:8px;padding:.45rem;font-size:.8rem;cursor:pointer;width:100%';
+    doclist.appendChild(bar);
+  }
+}
+
+async function refreshDocs(){
+  try{
+    const res=await fetch('/documents'); const data=await res.json();
+    rebuildDocList(data.documents);
+  }catch(e){}
+}
+refreshDocs();
+
+/* ---------------- Chat ---------------- */
+chatbar.onsubmit = async e=>{
+  e.preventDefault();
+  const question=q.value.trim();
+  if(!question||busy)return;
+  busy=true;sendbtn.disabled=true;q.value='';
+  addMsg('user',question);
+
+  const bot=addMsg('bot','');bot.innerHTML='<span class="typing"></span>';
+  let acc='',srcRow=null;
+  try{
+    const res=await fetch('/chat',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({question,history})
+    });
+    const reader=res.body.getReader(), dec=new TextDecoder();
+    let buf='';
+    while(true){
+      const {done,value}=await reader.read(); if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      const parts=buf.split('\n\n');buf=parts.pop();
+      for(const line of parts){
+        if(!line.startsWith('data: '))continue;
+        const ev=JSON.parse(line.slice(6));
+        if(ev.type==='sources'&&ev.sources.length&&!srcRow){
+          srcRow=document.createElement('div');srcRow.className='msg sources';
+          srcRow.innerHTML='🔎 Sources: '+ev.sources.map(s=>`<span>${s.filename}${s.page?' p.'+s.page:''}</span>`).join('');
+          messages.insertBefore(srcRow,bot);
+        }else if(ev.type==='token'){acc+=ev.content;bot.textContent=acc;}
+        else if(ev.type==='error'){bot.textContent=ev.content;}
+      }
+    }
+    history.push({role:'user',content:question},{role:'assistant',content:acc});
+    history=history.slice(-16);
+  }catch(err){bot.textContent='❌ Error: '+err.message;}
+  bot.textContent=acc||'…';
+  busy=false;sendbtn.disabled=false;q.focus();
+};
+
+function addMsg(role,text){
+  const el=document.createElement('div');el.className='msg '+role;el.textContent=text;
+  messages.appendChild(el);messages.scrollTop=messages.scrollHeight;return el;
+}
+</script>
+</body>
+</html>
